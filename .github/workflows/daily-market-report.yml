@@ -1,0 +1,76 @@
+name: Daily Market Report
+
+on:
+  schedule:
+    # 00:30 UTC = 07:30 sáng giờ Việt Nam, Thứ 2 → Thứ 7
+    # (GitHub có thể trễ vài phút đến vài chục phút khi tải cao)
+    - cron: "30 0 * * 1-6"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Chỉ in bản tin, không gửi Telegram"
+        type: boolean
+        default: false
+      no_ai:
+        description: "Bỏ qua nhận định AI"
+        type: boolean
+        default: false
+      test_telegram:
+        description: "Chỉ kiểm tra token/chat id và gửi 1 tin thử"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-market-report
+  cancel-in-progress: false
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/daily-market-report
+    env:
+      PYTHONIOENCODING: utf-8
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: tools/daily-market-report/requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Unit tests
+        run: pytest -q
+
+      - name: Generate & send report
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          AI_MODEL: ${{ vars.AI_MODEL || 'claude-opus-5-5' }}
+        run: |
+          ARGS="--output out/report-$(date -u +%Y%m%d).json"
+          if [ "${{ inputs.dry_run }}" = "true" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ "${{ inputs.no_ai }}" = "true" ]; then ARGS="$ARGS --no-ai"; fi
+          if [ "${{ inputs.test_telegram }}" = "true" ]; then ARGS="--test-telegram"; fi
+          python -m assetmind_report $ARGS
+
+      - name: Upload analysis JSON
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-report-${{ github.run_id }}
+          path: tools/daily-market-report/out/*.json
+          retention-days: 30
+          if-no-files-found: ignore
