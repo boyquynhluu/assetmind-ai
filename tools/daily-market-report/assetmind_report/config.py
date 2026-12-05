@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 
 
 @dataclass(frozen=True)
@@ -44,8 +45,23 @@ class Settings:
         return bool(self.anthropic_api_key)
 
 
+def load_dotenv(path: Path = Path(__file__).resolve().parent.parent / ".env") -> None:
+    """Nạp file .env (nếu có). Không ghi đè biến đã có sẵn, nên GitHub Secrets luôn được ưu tiên."""
+    if not path.is_file():
+        return
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key, value = key.strip(), value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
 def load_settings(require_telegram: bool = True) -> Settings:
-    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    load_dotenv()
+    token =os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_ids = tuple(
         c.strip() for c in os.getenv("TELEGRAM_CHAT_ID", "").split(",") if c.strip()
     )

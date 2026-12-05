@@ -55,7 +55,7 @@ pytest -q
 
 python -m assetmind_report --dry-run                 # in ra màn hình, không gửi
 python -m assetmind_report --dry-run --output out/r.json
-cp .env.example .env   # điền token, rồi: set -a; source .env; set +a
+cp .env.example .env   # điền token; tool tự đọc .env, không cần export
 python -m assetmind_report --test-telegram           # kiểm tra token + gửi 1 tin thử
 python -m assetmind_report                           # gửi thật
 ```
