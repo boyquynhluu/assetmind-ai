@@ -12,11 +12,11 @@ from zoneinfo import ZoneInfo
 import requests
 
 from .analysis.signals import AssetAnalysis, analyze
-from .config import GOLD_SYMBOL, LUONG_PER_OUNCE, load_settings
+from .config import GOLD, LUONG_PER_OUNCE, METALS, REAL_ESTATE_STOCKS, Asset, load_settings
 from .http import build_session
 from .providers.fx import fetch_usd_vnd
-from .providers.yahoo import PriceSeries, ProviderError, fetch_history
-from .report import GoldVnd, build_report
+from .providers.yahoo import ProviderError, fetch_history
+from .report import MetalView, RealEstateView, build_report
 from .telegram import check_bot, send_message
 
 log = logging.getLogger("assetmind_report")
@@ -46,46 +46,47 @@ def run(argv: list[str] | None = None) -> int:
     if args.test_telegram:
         return _test_telegram(session, settings, now)
 
-    # 1. Thu thập & phân tích từng tài sản — một tài sản lỗi không làm hỏng cả bản tin
-    analyses: list[AssetAnalysis] = []
-    series_by_symbol: dict[str, PriceSeries] = {}
     errors: list[str] = []
-    for asset in settings.assets:
+
+    def fetch_and_analyze(asset: Asset) -> AssetAnalysis | None:
+        """Một tài sản lỗi không làm hỏng cả bản tin."""
         try:
-            series = fetch_history(session, asset.symbol, settings.history_range)
-            series_by_symbol[asset.symbol] = series
-            analyses.append(analyze(asset, series))
+            return analyze(asset, fetch_history(session, asset.symbol, settings.history_range))
         except (ProviderError, requests.RequestException, ValueError) as e:
             log.error("Lỗi lấy dữ liệu %s: %s", asset.symbol, e)
             errors.append(asset.name)
+            return None
 
-    if not analyses:
-        log.error("Không lấy được dữ liệu tài sản nào — dừng.")
+    # 1. Vàng, bạc
+    metal_analyses = [a for a in map(fetch_and_analyze, METALS) if a]
+
+    # 2. Bất động sản (nhóm cổ phiếu ngành)
+    re_stocks = [a for a in map(fetch_and_analyze, REAL_ESTATE_STOCKS) if a]
+    real_estate = RealEstateView(re_stocks) if re_stocks else None
+
+    if not metal_analyses and not re_stocks:
+        log.error("Không lấy được dữ liệu nào — dừng.")
         return 1
 
-    # 2. Quy đổi giá vàng thế giới sang VND/lượng
-    gold_vnd: GoldVnd | None = None
-    gold = series_by_symbol.get(GOLD_SYMBOL)
-    if gold:
-        try:
-            usd_vnd = fetch_usd_vnd(session)
-            gold_analysis = next(a for a in analyses if a.asset.symbol == GOLD_SYMBOL)
-            gold_vnd = GoldVnd(
-                usd_vnd=usd_vnd,
-                per_luong=gold.last * LUONG_PER_OUNCE * usd_vnd,
-                per_luong_chg_1d=gold_analysis.chg_1d,  # xấp xỉ, bỏ qua biến động tỷ giá trong ngày
-            )
-        except (ProviderError, requests.RequestException, ValueError) as e:
-            log.error("Lỗi lấy tỷ giá USD/VND: %s", e)
-            errors.append("Tỷ giá USD/VND")
+    # 3. Quy đổi kim loại sang VND/lượng
+    usd_vnd: float | None = None
+    try:
+        usd_vnd = fetch_usd_vnd(session)
+    except (ProviderError, requests.RequestException, ValueError) as e:
+        log.error("Lỗi lấy tỷ giá USD/VND: %s", e)
+        errors.append("Tỷ giá USD/VND")
+
+    metals = [_metal_view(a, usd_vnd) for a in metal_analyses]
 
     payload = {
         "generated_at": now.isoformat(),
-        "assets": [a.to_dict() for a in analyses],
-        "gold_vnd": gold_vnd.__dict__ if gold_vnd else None,
+        "usd_vnd": usd_vnd,
+        "metals": [{**m.analysis.to_dict(), "vnd_per_luong": m.vnd_per_luong,
+                    "vnd_chg_1d": m.vnd_chg_1d} for m in metals],
+        "real_estate_stocks": real_estate.to_dict() if real_estate else None,
     }
 
-    # 3. Nhận định AI (tuỳ chọn)
+    # 4. Nhận định AI (tuỳ chọn)
     ai_text: str | None = None
     if settings.ai_enabled and not args.no_ai:
         from .ai_commentary import generate_commentary  # import lười: không cần SDK nếu tắt AI
@@ -98,8 +99,8 @@ def run(argv: list[str] | None = None) -> int:
         args.output.write_text(json.dumps(payload, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
         log.info("Đã ghi %s", args.output)
 
-    # 4. Dựng & gửi bản tin
-    message = build_report(analyses, gold_vnd, ai_text, errors, now)
+    # 5. Dựng & gửi bản tin
+    message = build_report(metals, real_estate, usd_vnd, ai_text, errors, now)
     if args.dry_run:
         print(message)
         return 0
@@ -112,6 +113,17 @@ def run(argv: list[str] | None = None) -> int:
             log.error("%s", e)
             failed += 1
     return 1 if failed else 0
+
+
+def _metal_view(a: AssetAnalysis, usd_vnd: float | None) -> MetalView:
+    icon = "🥇" if a.asset.symbol == GOLD.symbol else "🥈"
+    if not usd_vnd:
+        return MetalView(a, icon)
+    per_luong = a.price * LUONG_PER_OUNCE * usd_vnd
+    chg = None
+    if a.chg_1d is not None:  # xấp xỉ: bỏ qua biến động tỷ giá trong ngày
+        chg = per_luong - per_luong / (1 + a.chg_1d / 100)
+    return MetalView(a, icon, per_luong, chg)
 
 
 def _test_telegram(session: requests.Session, settings, now: datetime) -> int:

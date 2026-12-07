@@ -14,11 +14,13 @@ providers/  (I/O)          analysis/ (thuần, có test)        output
 ```
 
 - **Nguồn dữ liệu** (miễn phí, không cần key): Yahoo Finance chart API; tỷ giá dự phòng open.er-api.com.
-- **Tài sản mặc định**: Vàng (GC=F), Bạc (SI=F), DXY, lợi suất 10 năm Mỹ (^TNX), Bitcoin; sửa trong `config.py`.
+- **Vàng, bạc**: giá thế giới (GC=F, SI=F) và giá quy đổi VND/lượng.
+- **Bất động sản**: theo dõi qua 8 cổ phiếu ngành (VHM, VIC, VRE, NVL, KDH, NLG, DXG, PDR), vì không có API
+  giá nhà đất công khai. Đây là chỉ báo tâm lý thị trường, không phải giá nhà đất. Sửa danh mục trong `config.py`.
 - **Chỉ báo**: % thay đổi 1 ngày / 1 tuần / 1 tháng, SMA20/50/200, RSI14 (Wilder), biến động 30 phiên (năm hoá),
   max drawdown, vị trí trong biên 52 tuần.
 - **Chấm điểm xu hướng** -5..+5 bằng quy tắc minh bạch (giá so với SMA, SMA20 so với SMA50, động lượng 1 tháng).
-- **Vàng quy đổi VND/lượng** = USD/oz × 37,5/31,1035 × USD/VND (chưa gồm thuế, phí và chênh lệch giá SJC).
+- **Quy đổi VND/lượng** = USD/oz × 37,5/31,1035 × USD/VND (chưa gồm thuế, phí và chênh lệch giá SJC).
 - **Nhận định AI**: chỉ chạy khi có `ANTHROPIC_API_KEY`; lỗi AI không chặn việc gửi bản tin.
 - **Chịu lỗi**: một tài sản lỗi chỉ bị liệt kê ở cuối bản tin. Job chỉ fail khi không lấy được tài sản nào
   hoặc gửi Telegram thất bại.
@@ -62,7 +64,7 @@ python -m assetmind_report                           # gửi thật
 
 ## Mở rộng
 
-- Thêm tài sản: thêm `Asset("MÃ_YAHOO", "Tên", "đơn vị")` vào `DEFAULT_ASSETS`.
+- Thêm/bớt cổ phiếu BĐS: sửa `REAL_ESTATE_STOCKS` trong `config.py` (mã Yahoo dạng `XXX.VN`).
 - Thêm nguồn dữ liệu (giá SJC, bất động sản…): thêm module vào `providers/`, trả về `PriceSeries` hoặc
   một dataclass riêng, rồi gọi trong `main.py`. API công khai của SJC hiện bị Cloudflare chặn với client tự động,
   nên chưa được tích hợp.

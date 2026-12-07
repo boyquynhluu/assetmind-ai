@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 
@@ -14,16 +14,23 @@ class Asset:
     decimals: int = 2
 
 
-# Danh mục mặc định. Thêm/bớt tài sản ở đây.
-DEFAULT_ASSETS: tuple[Asset, ...] = (
-    Asset("GC=F", "Vàng thế giới (XAU)", "USD/oz"),
-    Asset("SI=F", "Bạc (XAG)", "USD/oz"),
-    Asset("DX-Y.NYB", "Chỉ số USD (DXY)", "điểm"),
-    Asset("^TNX", "Lợi suất TPCP Mỹ 10 năm", "%", 3),
-    Asset("BTC-USD", "Bitcoin", "USD", 0),
+# Kim loại quý (giá thế giới, quy đổi sang VND/lượng)
+GOLD = Asset("GC=F", "Vàng", "USD/oz")
+SILVER = Asset("SI=F", "Bạc", "USD/oz")
+METALS: tuple[Asset, ...] = (GOLD, SILVER)
+
+# Bất động sản: không có API giá nhà đất công khai, nên theo dõi qua nhóm cổ phiếu ngành.
+REAL_ESTATE_STOCKS: tuple[Asset, ...] = (
+    Asset("VHM.VN", "VHM", "đ", 0),   # Vinhomes
+    Asset("VIC.VN", "VIC", "đ", 0),   # Vingroup
+    Asset("VRE.VN", "VRE", "đ", 0),   # Vincom Retail
+    Asset("NVL.VN", "NVL", "đ", 0),   # Novaland
+    Asset("KDH.VN", "KDH", "đ", 0),   # Khang Điền
+    Asset("NLG.VN", "NLG", "đ", 0),   # Nam Long
+    Asset("DXG.VN", "DXG", "đ", 0),   # Đất Xanh
+    Asset("PDR.VN", "PDR", "đ", 0),   # Phát Đạt
 )
 
-GOLD_SYMBOL = "GC=F"
 USDVND_SYMBOL = "VND=X"
 
 # 1 lượng = 37.5 g ; 1 troy ounce = 31.1034768 g
@@ -38,7 +45,6 @@ class Settings:
     ai_model: str
     history_range: str
     timezone: str
-    assets: tuple[Asset, ...] = field(default=DEFAULT_ASSETS)
 
     @property
     def ai_enabled(self) -> bool:
@@ -61,7 +67,7 @@ def load_dotenv(path: Path = Path(__file__).resolve().parent.parent / ".env") ->
 
 def load_settings(require_telegram: bool = True) -> Settings:
     load_dotenv()
-    token =os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_ids = tuple(
         c.strip() for c in os.getenv("TELEGRAM_CHAT_ID", "").split(",") if c.strip()
     )

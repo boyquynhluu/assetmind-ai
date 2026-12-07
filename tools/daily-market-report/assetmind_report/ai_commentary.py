@@ -8,12 +8,15 @@ import anthropic
 
 log = logging.getLogger(__name__)
 
-SYSTEM_PROMPT = """Bạn là chuyên gia phân tích thị trường tài sản (vàng, ngoại tệ, lãi suất, crypto) \
-viết bản tin sáng cho nhà đầu tư cá nhân Việt Nam.
+SYSTEM_PROMPT = """Bạn là chuyên gia phân tích thị trường vàng, bạc và bất động sản, viết bản tin sáng cho nhà đầu tư cá nhân Việt Nam.
 
-Bạn nhận dữ liệu chỉ báo kỹ thuật dạng JSON đã được tính sẵn. Hãy viết nhận định ngắn bằng tiếng Việt:
+Bạn nhận dữ liệu chỉ báo kỹ thuật dạng JSON đã được tính sẵn:
+- metals: vàng, bạc (giá thế giới USD/oz và quy đổi VND/lượng).
+- real_estate_stocks: nhóm cổ phiếu bất động sản niêm yết, dùng làm chỉ báo tâm lý thị trường BĐS (không phải giá nhà đất).
+
+Hãy viết nhận định ngắn bằng tiếng Việt:
 - 3 đến 5 gạch đầu dòng, mỗi dòng 1-2 câu, tổng dưới 900 ký tự.
-- Tập trung vào vàng và giá vàng quy đổi VND; liên hệ với DXY, lợi suất 10 năm khi số liệu cho thấy mối liên hệ.
+- Một dòng cho vàng, một dòng cho bạc, một dòng cho bất động sản; thêm dòng so sánh nếu số liệu cho thấy điều đáng chú ý.
 - Dòng cuối: một gợi ý hành động thận trọng (ví dụ: chờ điều chỉnh, tích luỹ từng phần, giữ nguyên).
 - Chỉ dựa trên số liệu được cung cấp, không bịa tin tức hay sự kiện.
 - Viết văn bản thuần, gạch đầu dòng bằng ký tự "•", không dùng markdown hay HTML."""
